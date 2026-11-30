@@ -159,18 +159,36 @@ export async function applyVerifiedPayment(params: {
     processed: true,
   });
 
-  const nextStatus = params.verification.status;
+  let nextStatus = params.verification.status;
+  let mismatchReason: string | null = null;
+
+  if (nextStatus === 'successful' && payment.status !== 'successful') {
+    const { data: orderForCheck } = await (supabase.from('orders') as any)
+      .select('total')
+      .eq('id', payment.order_id)
+      .maybeSingle();
+    const expectedAmount = normalizeAmount(orderForCheck?.total ?? payment.amount);
+    const receivedAmount = normalizeAmount(params.verification.amount);
+    const amountsDiffer = receivedAmount > 0 && Math.round(receivedAmount * 100) !== Math.round(expectedAmount * 100);
+    const currenciesDiffer = Boolean(params.verification.currency) && Boolean(payment.currency) && params.verification.currency !== payment.currency;
+    if (amountsDiffer || currenciesDiffer) {
+      mismatchReason = `Amount mismatch: expected ${expectedAmount} ${payment.currency}, provider reported ${receivedAmount} ${params.verification.currency}`;
+      console.error('Payment not accepted:', mismatchReason, 'reference', params.reference);
+      nextStatus = 'pending';
+    }
+  }
+
   const becameSuccessful = payment.status !== 'successful' && nextStatus === 'successful';
   const receiptNumber = becameSuccessful ? payment.receipt_number ?? createReceiptNumber(`ORD-${payment.order_id.slice(0, 8)}`) : payment.receipt_number;
 
   const { error: paymentUpdateError } = await (supabase.from('payments') as any)
     .update({
       provider_payment_id: params.verification.providerPaymentId ?? payment.provider_payment_id,
-      amount: normalizeAmount(params.verification.amount || payment.amount),
-      currency: params.verification.currency || payment.currency,
+      amount: mismatchReason ? payment.amount : normalizeAmount(params.verification.amount || payment.amount),
+      currency: mismatchReason ? payment.currency : params.verification.currency || payment.currency,
       status: nextStatus,
       paid_at: nextStatus === 'successful' ? params.verification.paidAt ?? new Date().toISOString() : null,
-      failure_reason: nextStatus === 'successful' ? null : params.verification.failureReason ?? payment.failure_reason,
+      failure_reason: nextStatus === 'successful' ? null : mismatchReason ?? params.verification.failureReason ?? payment.failure_reason,
       receipt_number: receiptNumber,
       updated_at: new Date().toISOString(),
     })
