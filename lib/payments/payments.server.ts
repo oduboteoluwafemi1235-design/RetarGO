@@ -198,13 +198,35 @@ export async function applyVerifiedPayment(params: {
     throw new Error(paymentUpdateError.message);
   }
 
-  const orderStatus = nextStatus === 'successful' ? 'processing' : nextStatus === 'pending' ? 'pending' : 'cancelled';
-  const { error: orderUpdateError } = await (supabase.from('orders') as any).update({ status: orderStatus }).eq('id', payment.order_id);
-  if (orderUpdateError) {
-    throw new Error(orderUpdateError.message);
+  let orderWasCancelled = false;
+
+  if (nextStatus === 'failed') {
+    // Definitive failure: cancel the order if it is still pending and give its stock back.
+    const { error: cancelError } = await (supabase as any).rpc('cancel_order_after_failed_payment', { p_order_id: payment.order_id });
+    if (cancelError) {
+      throw new Error(cancelError.message);
+    }
+  } else if (nextStatus === 'successful') {
+    const { data: currentOrder } = await (supabase.from('orders') as any)
+      .select('status')
+      .eq('id', payment.order_id)
+      .maybeSingle();
+
+    if (currentOrder?.status === 'cancelled') {
+      orderWasCancelled = true;
+      console.error('Payment succeeded for a cancelled order; not reviving it. Needs refund or manual review. order', payment.order_id, 'reference', params.reference);
+      await (supabase.from('payments') as any)
+        .update({ failure_reason: 'Paid after the order was cancelled - needs refund or manual review' })
+        .eq('id', payment.id);
+    } else if (currentOrder?.status === 'pending') {
+      const { error: orderUpdateError } = await (supabase.from('orders') as any).update({ status: 'processing' }).eq('id', payment.order_id);
+      if (orderUpdateError) {
+        throw new Error(orderUpdateError.message);
+      }
+    }
   }
 
-  if (becameSuccessful) {
+  if (becameSuccessful && !orderWasCancelled) {
     const { data: orderData } = await (supabase.from('orders') as any)
       .select('order_number, contact_email, total')
       .eq('id', payment.order_id)
