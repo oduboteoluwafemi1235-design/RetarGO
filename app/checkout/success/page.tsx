@@ -40,6 +40,21 @@ export default async function CheckoutSuccessPage({ searchParams }: { searchPara
   }
 
   const order = await getOrderByNumber(user.id, orderNumber);
+
+  if (order.status === 'cancelled') {
+    return (
+      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="rounded-3xl border border-rose-200 bg-white p-8 text-center shadow-soft dark:border-rose-900 dark:bg-slate-900">
+          <h1 className="text-3xl font-semibold">This order was cancelled.</h1>
+          <p className="mt-3 text-slate-600 dark:text-slate-300">If your payment failed, your items are back in your cart. If you were charged, please contact support.</p>
+          <div className="mt-6">
+            <Button asChild><Link href="/cart">Back to cart</Link></Button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   const estimatedDelivery = getEstimatedDeliveryDate(new Date(order.created_at));
 
   return (
