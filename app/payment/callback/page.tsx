@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getPaymentByReference, applyVerifiedPayment } from '@/lib/payments/payments.server';
 import { verifyProviderPayment } from '@/lib/payments/providers.server';
 import { getOrderByNumber } from '@/lib/supabase/orders.server';
+import PaymentAutoRefresh from '@/components/payment-auto-refresh';
 
 function statusStyles(status: string) {
   if (status === 'successful') return 'text-emerald-700 dark:text-emerald-300';
@@ -73,6 +74,7 @@ export default async function PaymentCallbackPage({
         <h1 className="text-2xl font-semibold">Payment update</h1>
         <p className={`mt-3 text-lg font-semibold ${statusStyles(status)}`}>Status: {status}</p>
         <p className="mt-3 text-slate-600 dark:text-slate-300">Reference: {reference}</p>
+        <PaymentAutoRefresh active={status === 'pending'} />
         {latest?.failure_reason ? <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">Reason: {latest.failure_reason}</p> : null}
 
         <div className="mt-6 flex flex-wrap gap-3">
