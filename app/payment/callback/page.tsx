@@ -4,6 +4,7 @@ import { Button } from '@/components/button';
 import { createClient } from '@/lib/supabase/server';
 import { getPaymentByReference, applyVerifiedPayment } from '@/lib/payments/payments.server';
 import { verifyProviderPayment } from '@/lib/payments/providers.server';
+import { getOrderByNumber } from '@/lib/supabase/orders.server';
 
 function statusStyles(status: string) {
   if (status === 'successful') return 'text-emerald-700 dark:text-emerald-300';
@@ -64,6 +65,7 @@ export default async function PaymentCallbackPage({
 
   const latest = await getPaymentByReference(reference);
   const status = latest?.status ?? 'pending';
+  const order = params.order ? await getOrderByNumber(user.id, params.order).catch(() => null) : null;
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
@@ -75,6 +77,9 @@ export default async function PaymentCallbackPage({
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Button asChild><Link href="/orders">View orders</Link></Button>
+          {status === 'failed' || status === 'cancelled' || order?.status === 'cancelled' ? (
+            <Button variant="secondary" asChild><Link href="/cart">Back to cart</Link></Button>
+          ) : null}
           {params.order ? (
             <Button variant="secondary" asChild>
               <Link href={`/orders/${encodeURIComponent(params.order)}`}>View order details</Link>

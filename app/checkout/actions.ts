@@ -88,6 +88,10 @@ export async function placeOrderAction(payload: CheckoutPayload): Promise<Checko
 
     const existingOrder = await getOrderByCheckoutToken(user.id, data.checkoutToken);
     if (existingOrder) {
+      if (existingOrder.status === 'cancelled') {
+        return { ok: false, error: 'This checkout expired. Please reload the checkout page and try again.' };
+      }
+
       const existingPayment = await getLatestPaymentForOrder(String(existingOrder.id));
       if (existingPayment?.status === 'pending' && existingPayment.payment_url) {
         return {
